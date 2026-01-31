@@ -4,6 +4,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 from fastapi import FastAPI, HTTPException
+from psycopg.types.json import Json
 from .models import LeadSignal, ShieldLockRequest
 from .identity import resolve_keys
 from .db import get_conn
@@ -34,7 +35,7 @@ def receive_signal(signal: LeadSignal):
             if person_key:
                 cur.execute(
                     """                    INSERT INTO leads(person_key, account_key, email, domain, raw, updated_at)
-                    VALUES (%s, %s, %s, %s, %s::jsonb, NOW())
+                    VALUES (%s, %s, %s, %s, %s, NOW())
                     ON CONFLICT (person_key) DO UPDATE
                       SET account_key=EXCLUDED.account_key,
                           email=EXCLUDED.email,
@@ -42,15 +43,15 @@ def receive_signal(signal: LeadSignal):
                           raw=EXCLUDED.raw,
                           updated_at=NOW()
                     """,
-                    (person_key, account_key, email, domain, payload.get("raw") or {})
+                    (person_key, account_key, email, domain, Json(payload.get("raw") or {}))
                 )
 
             # Insert job
             cur.execute(
                 """                INSERT INTO jobs(id, status, payload, attempts, created_at, updated_at)
-                VALUES (%s, %s, %s::jsonb, 0, NOW(), NOW())
+                VALUES (%s, %s, %s, 0, NOW(), NOW())
                 """,
-                (str(job_id), "QUEUED", payload)
+                (str(job_id), "QUEUED", Json(payload))
             )
 
     # Enqueue job id (fast)
