@@ -1,9 +1,7 @@
 # worker-service/app/worker.py
 from __future__ import annotations
-import json
 import time
 import traceback
-from datetime import datetime
 from fastapi import FastAPI
 from .redis_client import get_redis
 from .db import get_conn
@@ -111,6 +109,8 @@ def start_worker_forever():
             # Invoke the MAS graph
             state = {
                 "job_id": job_id,
+                "trace_id": payload.get("trace_id"),
+                "tenant_id": payload.get("tenant_id", settings.DEFAULT_TENANT_ID),
                 "source": payload.get("source", "unknown"),
                 "event_type": payload.get("event_type", "unknown"),
                 "raw": payload,

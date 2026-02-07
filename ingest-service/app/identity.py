@@ -1,5 +1,6 @@
 # ingest-service/app/identity.py
 from __future__ import annotations
+import hashlib
 import re
 from publicsuffix2 import get_sld
 
@@ -38,3 +39,8 @@ def resolve_keys(payload: dict) -> tuple[str, str, str, str]:
     person_key = email if email else ""
     domain = account_key
     return person_key, account_key, email, domain
+
+
+def to_contact_hash(email_or_key: str) -> str:
+    value = (email_or_key or "").strip().lower()
+    return hashlib.sha256(value.encode("utf-8")).hexdigest() if value else ""

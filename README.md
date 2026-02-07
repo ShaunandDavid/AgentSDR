@@ -1,49 +1,63 @@
-# XenTeck Level 2 Agent SDR (Local-First Docker + VS Code)
+# XenTeck Radar (Lead Intelligence Engine)
 
-This is the **final-state** (Durable + Small & Hard) MAS:
-- FastAPI ingest service (validates + normalizes + enqueues jobs)
-- Worker service (Redis durable queue + LangGraph state machine)
-- Redis (queue + locks + breakers)
-- Postgres (jobs + golden record + checkpoints + idempotency)
+Radar is Product C in the XenTeck portfolio. It is the **decision engine** that scores leads and publishes route recommendations to Titan.
 
-## Quick start
+Scope:
+1. Ingest lead signals.
+2. Enrich and score.
+3. Publish `RadarDecision` records to Redis Stream `stream:radar_decisions`.
+4. Accept feedback from Titan to improve scoring later.
 
-1) Create a `.env` file from `.env.example`
-2) Start:
-   docker compose up --build
+Radar does **not** send outreach messages in v1.
 
-### Ingest (port 8000)
-- POST /webhooks/signal
-- POST /shield/lock
-- GET /health
+## Stack
 
-### Worker (port 8001)
-- GET /health
+1. FastAPI ingest service.
+2. FastAPI worker service with LangGraph pipeline.
+3. Redis (job queue + decisions stream).
+4. Postgres (durable jobs, checkpoints, decisions, feedback).
 
-## Smoke test (example)
+## Quick Start
 
-Lock a lead (simulate Shield):
-curl -X POST http://localhost:8000/shield/lock \
-  -H "Content-Type: application/json" \
-  -d '{"email":"john+test@acme.com","ttl_seconds":86400}'
+1. Copy env template:
+   - `cp .env.example .env`
+2. Start services:
+   - `docker compose up --build`
 
-Send a signal:
+## API Endpoints
+
+Ingest (`:8000`):
+1. `POST /webhooks/signal` - ingest lead signal and enqueue decision job.
+2. `POST /shield/lock` - set inbound lock key (shared identity scheme).
+3. `POST /feedback` - ingest Titan feedback (outcome/execution).
+4. `GET /health`
+
+Worker (`:8001`):
+1. `GET /health`
+
+## Sample cURL
+
+```bash
 curl -X POST http://localhost:8000/webhooks/signal \
   -H "Content-Type: application/json" \
   -d '{
+    "tenant_id":"default",
     "source":"clay",
     "event_type":"job_change",
     "email":"john+test@acme.com",
     "signals":{"job_change":true,"funding":false,"tech_install":true},
     "raw":{"title":"VP Operations"}
   }'
+```
 
-Because Shield lock is active, the worker will terminate safely.
+Then inspect decisions in Redis stream `stream:radar_decisions`.
 
-## Notes
+## Contract
 
-- Default mode is **MOCK** for enrichment, LLM, and sending.
-- To use real providers, set:
-  - LLM_PROVIDER=openai or anthropic and set API keys
-  - SEND_PROVIDER=webhook + SEND_WEBHOOK_URL
-  - ENRICH_PROVIDER=webhook + ENRICH_WEBHOOK_URL
+Radar emits `RadarDecision` with:
+1. `decision_id`, `idempotency_key`, `trace_id`
+2. `score`, `signal_tier`, `execution_tier`, `recommended_route`
+3. `reason_codes`, `evidence_fields`, `ruleset_version`, `model_version`
+4. `expires_at`, `created_at`
+
+See `docs/RADAR_REPURPOSE_PLAN.md` for the repurpose map.
